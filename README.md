@@ -96,6 +96,16 @@ cd ~
 rm -rf mina-node-install
 ```
 
+# Updating the missing-block downloader
+From a checkout of this repo on the node, as minar:  
+
+```console
+git pull
+./update-missing-blocks.sh
+```
+
+This replaces /usr/local/bin/download-missing-blocks.sh, keeps the old version next to it with a ~ suffix, and restarts mina-missing-blocks.service if it is running.  
+
 ## packages installed
 - mina
 - mina-archive
