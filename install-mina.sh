@@ -9,8 +9,8 @@ THE_SEEDS_URL=https://bootnodes.minaprotocol.com/networks/mainnet.txt
 THE_UPTIME_BACKEND_URL=https://uptime-backend.minaprotocol.com/v1/submit
 YOUR_WALLET_FILE=~/keys/my-wallet
 YOUR_COINBASE_RECEIVER=B62qoigHEtJCoZ5ekbGHWyr9hYfc6fkZ2A41h9vvVZuvty9amzEz3yB
-MINA_VERSION=mina-mainnet=4.0.4-c9e2eac
-ARCHIVE_VERSION=mina-archive-mainnet=4.0.4-c9e2eac
+MINA_VERSION=mina-mainnet=4.0.5-bbb1ad8
+ARCHIVE_VERSION=mina-archive-mainnet=4.0.5-bbb1ad8
 INSTALL_GCLOUD=true
 GCS_KEYS=~/keys/my-gcs.json
 YOUR_GCS_NETWORK_NAME=mainnet
@@ -58,7 +58,8 @@ sudo apt-get -y install bc
 sudo apt-get -y install jq
 
 sudo rm /etc/apt/sources.list.d/mina*.list
-echo "deb [trusted=yes] http://packages.o1test.net $CODENAME stable" | sudo tee /etc/apt/sources.list.d/mina.list
+sudo curl -fsSL https://stable.apt.packages.minaprotocol.com/repo-signing-key.asc -o /usr/share/keyrings/mina.asc
+echo "deb [signed-by=/usr/share/keyrings/mina.asc] https://stable.apt.packages.minaprotocol.com $CODENAME stable" | sudo tee /etc/apt/sources.list.d/mina.list
 sudo apt-get -y update
 sudo apt-get install -y curl unzip $MINA_VERSION
 sudo apt-get install -y $ARCHIVE_VERSION
