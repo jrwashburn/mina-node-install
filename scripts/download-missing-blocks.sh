@@ -27,27 +27,16 @@ function populate_db() {
 }
 
 function download_block() {
-  CHECKBLOCK=0
-  echo "Downloading $1 block"
-  curl -sO "https://storage.googleapis.com/"${JKWH1_BLOCKS_BUCKET}/${1}
-  CHECKBLOCK=$(grep '<Error><Code>NoSuchKey</Code>' $1 | wc -l)
-  if [[ $CHECKBLOCK -eq 1 ]]; then
-    CHECKBLOCK=0
-    echo "Block $1 not found in bucket, will check O1 Labs bucket"
-    #curl -sO "https://storage.googleapis.com/"${O1BLOCKS_BUCKET}/${1}
-    curl -sO "https://storage.googleapis.com/"${O1BLOCKS_BUCKET}/mainnet-${1}
-    CHECKBLOCK=$(grep '<Error><Code>NoSuchKey</Code>' $1 | wc -l)
-    if [[ $CHECKBLOCK -eq 1 ]]; then
-      echo "Block $1 not found in either bucket"
-      exit 1
-    else    
-      echo "Block $1 found in O1 Labs bucket - copying to Google Cloud Storage for retry"
-      gcloud storage cp $1 gs://storage.googleapis.com/${JKWH1_BLOCKS_BUCKET}/
-      rm $1
+  local block=$1 bucket
+  for bucket in "$JKWH1_BLOCKS_BUCKET" "$O1BLOCKS_BUCKET"; do
+    if curl -sSf -o "$block" "https://storage.googleapis.com/${bucket}/${block}"; then
+      echo "Block $block downloaded from $bucket"
+      return 0
     fi
-  else
-    echo "Block $1 found in bucket, downloaded."
-  fi
+    echo "Block $block not available from $bucket"
+  done
+  echo "Block $block not found in either bucket"
+  exit 1
 }
 
 HASH='map(select(.metadata.parent_hash != null and .metadata.parent_height != null)) | .[0].metadata.parent_hash'
@@ -61,7 +50,9 @@ function bootstrap() {
     download_block "${PARENT_FILE}"
     populate_db "$PG_CONN" "$PARENT_FILE"
     echo "[BOOTSTRAP] loaded $PARENT_FILE"; date
-    PARENT="$(mina-missing-blocks-auditor --archive-uri $PG_CONN | jq_parent_json)"
+    NEXT="$(mina-missing-blocks-auditor --archive-uri $PG_CONN | jq_parent_hash)"
+    [[ "$NEXT" == "$PARENT" ]] && echo "[BOOTSTRAP] import of $PARENT_FILE failed" && exit 1
+    PARENT="$NEXT"
   done
 
   echo "[BOOTSTRAP] Top 10 blocks in bootstrapped archiveDB:"
