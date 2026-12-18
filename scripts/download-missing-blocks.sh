@@ -26,15 +26,19 @@ function populate_db() {
   rm "$2"
 }
 
+# The primary bucket is private. gsutil reads it with the service account the mina daemon
+# activates for block uploads, which gcloud stores per user.
 function download_block() {
-  local block=$1 bucket
-  for bucket in "$JKWH1_BLOCKS_BUCKET" "$O1BLOCKS_BUCKET"; do
-    if curl -sSf -o "$block" "https://storage.googleapis.com/${bucket}/${block}"; then
-      echo "Block $block downloaded from $bucket"
-      return 0
-    fi
-    echo "Block $block not available from $bucket"
-  done
+  local block=$1
+  if gsutil -q cp "gs://${JKWH1_BLOCKS_BUCKET}/${block}" "$block"; then
+    echo "Block $block downloaded from $JKWH1_BLOCKS_BUCKET"
+    return 0
+  fi
+  echo "Block $block not available from $JKWH1_BLOCKS_BUCKET, trying $O1BLOCKS_BUCKET"
+  if curl -sSf -o "$block" "https://storage.googleapis.com/${O1BLOCKS_BUCKET}/${block}"; then
+    echo "Block $block downloaded from $O1BLOCKS_BUCKET"
+    return 0
+  fi
   echo "Block $block not found in either bucket"
   exit 1
 }
