@@ -26,28 +26,21 @@ function populate_db() {
   rm "$2"
 }
 
+# The primary bucket is private. gsutil reads it with the service account the mina daemon
+# activates for block uploads, which gcloud stores per user.
 function download_block() {
-  CHECKBLOCK=0
-  echo "Downloading $1 block"
-  curl -sO "https://storage.googleapis.com/"${JKWH1_BLOCKS_BUCKET}/${1}
-  CHECKBLOCK=$(grep '<Error><Code>NoSuchKey</Code>' $1 | wc -l)
-  if [[ $CHECKBLOCK -eq 1 ]]; then
-    CHECKBLOCK=0
-    echo "Block $1 not found in bucket, will check O1 Labs bucket"
-    #curl -sO "https://storage.googleapis.com/"${O1BLOCKS_BUCKET}/${1}
-    curl -sO "https://storage.googleapis.com/"${O1BLOCKS_BUCKET}/mainnet-${1}
-    CHECKBLOCK=$(grep '<Error><Code>NoSuchKey</Code>' $1 | wc -l)
-    if [[ $CHECKBLOCK -eq 1 ]]; then
-      echo "Block $1 not found in either bucket"
-      exit 1
-    else    
-      echo "Block $1 found in O1 Labs bucket - copying to Google Cloud Storage for retry"
-      gcloud storage cp $1 gs://storage.googleapis.com/${JKWH1_BLOCKS_BUCKET}/
-      rm $1
-    fi
-  else
-    echo "Block $1 found in bucket, downloaded."
+  local block=$1
+  if gsutil -q cp "gs://${JKWH1_BLOCKS_BUCKET}/${block}" "$block"; then
+    echo "Block $block downloaded from $JKWH1_BLOCKS_BUCKET"
+    return 0
   fi
+  echo "Block $block not available from $JKWH1_BLOCKS_BUCKET, trying $O1BLOCKS_BUCKET"
+  if curl -sSf -o "$block" "https://storage.googleapis.com/${O1BLOCKS_BUCKET}/${block}"; then
+    echo "Block $block downloaded from $O1BLOCKS_BUCKET"
+    return 0
+  fi
+  echo "Block $block not found in either bucket"
+  exit 1
 }
 
 HASH='map(select(.metadata.parent_hash != null and .metadata.parent_height != null)) | .[0].metadata.parent_hash'
@@ -61,7 +54,9 @@ function bootstrap() {
     download_block "${PARENT_FILE}"
     populate_db "$PG_CONN" "$PARENT_FILE"
     echo "[BOOTSTRAP] loaded $PARENT_FILE"; date
-    PARENT="$(mina-missing-blocks-auditor --archive-uri $PG_CONN | jq_parent_json)"
+    NEXT="$(mina-missing-blocks-auditor --archive-uri $PG_CONN | jq_parent_hash)"
+    [[ "$NEXT" == "$PARENT" ]] && echo "[BOOTSTRAP] import of $PARENT_FILE failed" && exit 1
+    PARENT="$NEXT"
   done
 
   echo "[BOOTSTRAP] Top 10 blocks in bootstrapped archiveDB:"
